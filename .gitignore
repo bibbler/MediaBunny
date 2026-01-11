@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Node
+node_modules/
+dist/
+build/
+.DS_Store
+
+# Project Specific
+backend/uploads/
+backend/generated_frames/
+backend/__pycache__/
+frontend/dist/
+*.log

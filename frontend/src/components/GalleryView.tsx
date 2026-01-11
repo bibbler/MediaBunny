@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { UploadItem } from '../api';
-import { Grid, List as ListIcon, Clock, HardDrive, Film, Calendar, Trash2, X, AlertTriangle } from 'lucide-react';
+import { Grid, List as ListIcon, Clock, HardDrive, Film, Calendar, Trash2, AlertTriangle, Maximize2, Minimize2 } from 'lucide-react';
 
 interface GalleryViewProps {
   items: UploadItem[];
@@ -11,6 +11,7 @@ interface GalleryViewProps {
 
 export function GalleryView({ items, onSelect, onBack, onDelete }: GalleryViewProps) {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [isFitToContainer, setIsFitToContainer] = useState(true);
   const [itemToDelete, setItemToDelete] = useState<UploadItem | null>(null);
 
   const confirmDelete = () => {
@@ -72,27 +73,46 @@ export function GalleryView({ items, onSelect, onBack, onDelete }: GalleryViewPr
             <h2 className="text-xl font-semibold text-white/90">Media Gallery</h2>
         </div>
         
-        <div className="flex items-center gap-2 bg-black/40 p-1 rounded-lg border border-white/10">
-          <button
-            onClick={() => setViewMode('grid')}
-            className={`p-2 rounded-md transition-all ${
-              viewMode === 'grid' 
-                ? 'bg-purple-500 text-white shadow-lg' 
-                : 'text-white/40 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Grid size={18} />
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`p-2 rounded-md transition-all ${
-              viewMode === 'list' 
-                ? 'bg-purple-500 text-white shadow-lg' 
-                : 'text-white/40 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <ListIcon size={18} />
-          </button>
+        <div className="flex items-center gap-4">
+          {/* View Options */}
+          {viewMode === 'grid' && (
+            <div className="flex items-center gap-2 bg-black/40 p-1 rounded-lg border border-white/10">
+              <button
+                onClick={() => setIsFitToContainer(!isFitToContainer)}
+                className={`p-2 rounded-md transition-all ${
+                  isFitToContainer 
+                    ? 'bg-purple-500 text-white shadow-lg' 
+                    : 'text-white/40 hover:text-white hover:bg-white/5'
+                }`}
+                title={isFitToContainer ? "Fill container" : "Fit image to container"}
+              >
+                {isFitToContainer ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 bg-black/40 p-1 rounded-lg border border-white/10">
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`p-2 rounded-md transition-all ${
+                viewMode === 'grid' 
+                  ? 'bg-purple-500 text-white shadow-lg' 
+                  : 'text-white/40 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <Grid size={18} />
+            </button>
+            <button
+              onClick={() => setViewMode('list')}
+              className={`p-2 rounded-md transition-all ${
+                viewMode === 'list' 
+                  ? 'bg-purple-500 text-white shadow-lg' 
+                  : 'text-white/40 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <ListIcon size={18} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -120,9 +140,15 @@ export function GalleryView({ items, onSelect, onBack, onDelete }: GalleryViewPr
                 onClick={() => onSelect(item)}
                 className="cursor-pointer"
               >
-                <div className="aspect-video bg-white/5 relative overflow-hidden">
+                <div className="aspect-video bg-white/5 relative overflow-hidden flex items-center justify-center">
                     {item.thumbnail_url ? (
-                        <img src={item.thumbnail_url} alt={item.filename} className="w-full h-full object-cover" />
+                        <img 
+                            src={item.thumbnail_url} 
+                            alt={item.filename} 
+                            className={`w-full h-full transition-all duration-300 ${
+                                isFitToContainer ? 'object-contain bg-black/50' : 'object-cover'
+                            }`}
+                        />
                     ) : (
                         <div className="w-full h-full flex items-center justify-center text-white/20">
                             <Film size={32} />

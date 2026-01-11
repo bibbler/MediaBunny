@@ -121,6 +121,10 @@ export const getHistory = async (): Promise<HistoryItem[]> => {
     return response.data;
 };
 
+export const deleteUpload = async (filename: string): Promise<void> => {
+    await axios.delete(`${API_URL}/uploads/${filename}`);
+};
+
 export const getUploads = async (): Promise<UploadItem[]> => {
     const response = await axios.get(`${API_URL}/uploads`);
     return response.data;

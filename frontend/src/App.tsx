@@ -4,7 +4,9 @@ import { DropZone } from './components/DropZone';
 import { ImageModal } from './components/ImageModal';
 import { SummaryTable } from './components/SummaryTable';
 import { ResolutionSelect } from './components/ResolutionSelect';
-import { uploadVideo, extractFrames, detectScenes, getVideoMetadata, getZipDownloadUrl, cancelProcessing, getHistory, getUploads, processVideo, checkArtifacts } from './api';
+import { GalleryView } from './components/GalleryView';
+import { Toaster, toast } from 'sonner';
+import { uploadVideo, extractFrames, detectScenes, getVideoMetadata, getZipDownloadUrl, cancelProcessing, getHistory, getUploads, processVideo, checkArtifacts, deleteUpload } from './api';
 import type { UploadResponse, FrameExtractionResponse, SceneDetectionResponse, VideoMetadata, HistoryItem, UploadItem } from './api';
 import { Play, Layers, Image as ImageIcon, Video, CheckCircle, Settings, Download, XCircle, FastForward, History, Wifi, WifiOff, Loader2 } from 'lucide-react';
 
@@ -28,6 +30,7 @@ function App() {
   const [processingStatus, setProcessingStatus] = useState<string>('');
   const [processPhase, setProcessPhase] = useState<ProcessPhase>('idle');
   const [backendConnected, setBackendConnected] = useState(true);
+  const [appView, setAppView] = useState<'processor' | 'gallery'>('processor');
   
   // History
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -245,74 +248,56 @@ function App() {
           setVideoMetadata(meta);
           
           // SYNC: Fetch history and artifacts
-          const history = await getHistory();
-          setHistoryItems(history);
-          
-          const artifacts = await checkArtifacts(item.filename);
-          
-          if (artifacts) {
-              if (artifacts.frames) {
-                  setFramesData({ 
-                      message: "Restored from history", 
-                      count: artifacts.frames.count, 
-                      frames: artifacts.frames.frames, 
-                      output_dir: artifacts.frames.output_dir 
-                  });
-              } else {
-                  setFramesData(null);
-              }
-              
-              if (artifacts.scenes) {
-                  setScenesData({ 
-                      message: "Restored from history", 
-                      count: artifacts.scenes.count,
-                      scenes: artifacts.scenes.scenes, 
-                      output_dir: artifacts.scenes.output_dir 
-                  });
-              } else {
-                  setScenesData(null);
-              }
-          }
+        const history = await getHistory();
+        setHistoryItems(history);
+        
+        // Filter processed videos from history that match this source
+        const sourceNameWithoutExt = item.filename.replace(/\.[^/.]+$/, "");
+        
+        const relatedVideos = history.filter(h => 
+             h.type === 'video' && 
+             (h.filename.startsWith(`${sourceNameWithoutExt}_processed`) || 
+              h.filename.startsWith(`${sourceNameWithoutExt}_sizzle`) ||
+              h.filename.startsWith(`${sourceNameWithoutExt}_vertical`)) && 
+             h.filename !== item.filename
+        );
+        
+        setProcessedVideos(relatedVideos.map(h => ({
+             url: h.url,
+             title: h.filename,
+             path: h.filename
+        })));
 
-          // Filter processed videos from history that match this source
-          const sourceNameWithoutExt = item.filename.replace(/\.[^/.]+$/, "");
-          
-          const relatedVideos = history.filter(h => 
-               h.type === 'video' && 
-               (h.filename.startsWith(`${sourceNameWithoutExt}_processed`) || 
-                h.filename.startsWith(`${sourceNameWithoutExt}_sizzle`) ||
-                h.filename.startsWith(`${sourceNameWithoutExt}_vertical`)) && 
-               h.filename !== item.filename
-          );
-          
-          setProcessedVideos(relatedVideos.map(h => ({
-               url: h.url,
-               title: h.filename,
-               path: h.filename
-          })));
+        // Check artifacts and set active tab
+        try {
+            const artifacts = await checkArtifacts(item.filename);
+            
+            if (artifacts?.frames) {
+                setFramesData(artifacts.frames);
+            } else {
+                setFramesData(null);
+            }
+            
+            if (artifacts?.scenes) {
+                setScenesData(artifacts.scenes);
+            } else {
+                setScenesData(null);
+            }
 
-          if (relatedVideos.length > 0) setActiveTab('videos');
-          else if (artifacts?.frames) setActiveTab('frames');
-          else if (artifacts?.scenes) setActiveTab('scenes');
-          
-          // SYNC: Check for existing Extracted Frames / Scenes (Deep Sync)
-          setFramesData(null);
-          setScenesData(null);
-          try {
-              const artifacts = await checkArtifacts(item.filename);
-              if (artifacts.frames) {
-                  setFramesData(artifacts.frames);
-                  setActiveTab('frames');
-              }
-              if (artifacts.scenes) {
-                  setScenesData(artifacts.scenes);
-                  if (!artifacts.frames) setActiveTab('scenes');
-              }
-              if (related.length > 0) setActiveTab('videos'); // Prioritize video if exists
-              
-          } catch(err) {
-              console.error("No artifacts found or error checking:", err);
-          }
+            // Determine Active Tab
+            if (relatedVideos.length > 0) {
+                setActiveTab('videos'); 
+            } else if (artifacts?.frames) {
+                setActiveTab('frames');
+            } else if (artifacts?.scenes) {
+                setActiveTab('scenes');
+            }
+            
+        } catch(err) {
+            console.error("No artifacts found or error checking:", err);
+            setFramesData(null);
+            setScenesData(null);
+        }
 
       } catch (e) {
           console.error(e);
@@ -322,6 +307,25 @@ function App() {
   };
 
   // Processing Options
+  const handleGallerySelect = async (item: UploadItem) => {
+    setAppView('processor');
+    await restoreUpload(item);
+  };
+
+  const handleDeleteUpload = async (item: UploadItem) => {
+      try {
+          await deleteUpload(item.filename);
+          // Refresh uploads list after deletion
+          // Fetch updated list and update state
+          const updatedUploads = await getUploads();
+          setRecentUploads(updatedUploads);
+          toast.success('Video deleted successfully');
+      } catch (err) {
+          console.error("Failed to delete upload:", err);
+          toast.error('Failed to delete video');
+      }
+  };
+    
   const [processVertical, setProcessVertical] = useState(false);
   const [processSpeed, setProcessSpeed] = useState(1.0);
 
@@ -380,6 +384,15 @@ function App() {
           </div>
         </header>
         
+        {appView === 'gallery' ? (
+          <GalleryView 
+            items={recentUploads}
+            onSelect={handleGallerySelect}
+            onBack={() => setAppView('processor')}
+            onDelete={handleDeleteUpload}
+          />
+        ) : (
+          <>
         {/* Connection Alert */}
         {!backendConnected && (
              <div className="absolute top-6 right-6 animate-in slide-in-from-top-4 duration-500">
@@ -389,6 +402,7 @@ function App() {
                 </div>
              </div>
         )}
+
 
         {/* Main Interface */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
@@ -401,6 +415,12 @@ function App() {
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
                     Input Source
                 </h2>
+                <button 
+                  onClick={() => setAppView('gallery')}
+                  className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white text-xs font-medium rounded-lg transition-colors border border-white/5"
+                >
+                  Browse Gallery
+                </button>
                 {recentUploads.length > 0 && (
                      <div className="relative z-50">
                          <button 
@@ -837,14 +857,17 @@ function App() {
           </div>
         </div>
 
-        <ImageModal 
+          <ImageModal 
             isOpen={modalOpen} 
             onClose={() => setModalOpen(false)} 
             imageUrl={selectedImage?.url || ''} 
             title={selectedImage?.title}
-        />
-      </div>
+          />
+        </>
+      )}
     </div>
+    <Toaster richColors position="top-right" />
+  </div>
   );
 }
 

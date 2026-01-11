@@ -296,6 +296,32 @@ async def get_uploads():
         print(f"Error scanning uploads: {e}")
         return []
 
+@app.delete("/uploads/{filename}")
+async def delete_upload(filename: str):
+    """
+    Deletes an uploaded video and its thumbnail.
+    """
+    file_path = os.path.join(UPLOAD_DIR, filename)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File not found")
+        
+    try:
+        # Delete main file
+        os.remove(file_path)
+        
+        # Delete thumbnail if exists
+        base_name = os.path.splitext(filename)[0]
+        thumb_filename = f"{base_name}_thumb.jpg"
+        thumb_path = os.path.join(UPLOAD_DIR, thumb_filename)
+        
+        if os.path.exists(thumb_path):
+            os.remove(thumb_path)
+            
+        return {"message": f"Deleted {filename}"}
+    except Exception as e:
+        print(f"Error deleting file: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete file: {str(e)}")
+
 # Static mounts are handled at the top
 
 
